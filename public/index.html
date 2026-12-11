@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <link rel="stylesheet" href="/css/style.css">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Экспорт документов — node-docs-generator</title>
+</head>
+<body>
+  <h1>Экспорт документов</h1>
+
+  <div class="toolbar">
+    <label>Статус:
+      <select id="statusFilter">
+        <option value="">Все</option>
+        <option value="new">Новые</option>
+        <option value="paid">Оплаченные</option>
+        <option value="cancelled">Отменённые</option>
+      </select>
+    </label>
+    <button id="exportBtn">Экспорт в Excel (.xlsx)</button>
+    <span id="statusLabel"></span>
+  </div>
+
+  <table id="ordersTable">
+    <thead>
+      <tr>
+        <th>Номер</th>
+        <th>Дата</th>
+        <th>Клиент</th>
+        <th>Статус</th>
+        <th>Позиций</th>
+        <th>Сумма, ₽</th>
+        <th>Документы</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <script>
+    const STATUS_LABELS = { new: 'Новый', paid: 'Оплачен', cancelled: 'Отменён' };
+
+    function currentFilter() {
+      return document.getElementById('statusFilter').value;
+    }
+
+    function applyFilter(list) {
+      const status = currentFilter();
+      return status ? list.filter((o) => o.status === status) : list;
+    }
+
+    function render(orders) {
+      const tbody = document.querySelector('#ordersTable tbody');
+      tbody.innerHTML = '';
+      document.getElementById('statusLabel').textContent =
+        `Показано заказов: ${orders.length}`;
+
+      orders.forEach((order) => {
+        const total = order.items.reduce((s, it) => s + it.qty * it.price, 0);
+        const tr = document.createElement('tr');
+        tr.innerHTML = `
+          <td>${order.number}</td>
+          <td>${order.date}</td>
+          <td>${order.customer.name}</td>
+          <td>${STATUS_LABELS[order.status] || order.status}</td>
+          <td>${order.items.length}</td>
+          <td>${total.toLocaleString('ru-RU', { minimumFractionDigits: 2 })}</td>
+          <td class="actions">
+            <a href="/api/orders/${order.id}/pdf" target="_blank">Открыть PDF</a>
+            <a href="/api/orders/${order.id}/pdf?download=1">Скачать PDF</a>
+          </td>`;
+        tbody.appendChild(tr);
+      });
+    }
+
+    async function loadOrders() {
+      try {
+        const res = await fetch('/api/orders');
+        if (!res.ok) throw new Error('Не удалось получить список заказов');
+        const all = await res.json();
+        render(applyFilter(all));
+      } catch (err) {
+        document.getElementById('statusLabel').textContent = 'Ошибка загрузки: ' + err.message;
+      }
+    }
+
+    document.getElementById('statusFilter').addEventListener('change', loadOrders);
+
+    document.getElementById('exportBtn').addEventListener('click', () => {
+      const status = currentFilter();
+      window.location.href = '/api/orders/export/xlsx' + (status ? `?status=${status}` : '');
+    });
+
+    window.addEventListener('DOMContentLoaded', loadOrders);
+  </script>
+</body>
+</html>
